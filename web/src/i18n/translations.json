@@ -2,11 +2,14 @@
   "en": {
     "tagline": "Proof of what you can do, not where you studied.",
     "tabs": {
-      "assess": "Assess",
-      "roadmap": "Roadmap",
+      "learner": "Learner",
       "verify": "Verify",
       "recruiter": "Recruiter",
       "fairness": "Fairness"
+    },
+    "learnerSections": {
+      "assess": "Assessment",
+      "roadmap": "Roadmap"
     },
     "start_assessment": "Start Assessment",
     "next_item": "Next Item",
@@ -31,11 +34,14 @@
   "kn": {
     "tagline": "ನೀವು ಎಲ್ಲಿ ಓದಿದ್ದೀರಿ ಎಂಬುದಲ್ಲ, ನಿಮಗೆ ಏನು ಮಾಡಲು ಸಾಧ್ಯ ಎಂಬುದರ ಪುರಾವೆ.",
     "tabs": {
-      "assess": "ಮೌಲ್ಯಮಾಪನ",
-      "roadmap": "ಮಾರ್ಗಸೂಚಿ",
+      "learner": "ಕಲಿಯುವವರು",
       "verify": "ಪರಿಶೀಲಿಸಿ",
       "recruiter": "ನೇಮಕಾತಿ",
       "fairness": "ನ್ಯಾಯಸಮ್ಮತೆ"
+    },
+    "learnerSections": {
+      "assess": "ಮೌಲ್ಯಮಾಪನ",
+      "roadmap": "ಮಾರ್ಗಸೂಚಿ"
     },
     "start_assessment": "ಮೌಲ್ಯಮಾಪನ ಪ್ರಾರಂಭಿಸಿ",
     "next_item": "ಮುಂದಿನ ಪ್ರಶ್ನೆ",
@@ -60,11 +66,14 @@
   "hi": {
     "tagline": "आप कहाँ पढ़े इसका नहीं, आप क्या कर सकते हैं इसका प्रमाण।",
     "tabs": {
-      "assess": "मूल्यांकन",
-      "roadmap": "रोडमैप",
+      "learner": "सीखने वाला",
       "verify": "सत्यापित करें",
       "recruiter": "रिक्रूटर",
       "fairness": "निष्पक्षता"
+    },
+    "learnerSections": {
+      "assess": "मूल्यांकन",
+      "roadmap": "रोडमैप"
     },
     "start_assessment": "मूल्यांकन शुरू करें",
     "next_item": "अगला प्रश्न",

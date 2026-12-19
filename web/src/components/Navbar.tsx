@@ -2,11 +2,14 @@ import React from "react";
 import translations from "../i18n/translations.json";
 
 export type Lang = "en" | "kn" | "hi";
-export type Tab = "assess" | "roadmap" | "verify" | "recruiter" | "fairness";
+export type Tab = "learner" | "verify" | "recruiter" | "fairness";
+export type LearnerSection = "assess" | "roadmap";
 
 interface NavbarProps {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
+  learnerSection: LearnerSection;
+  onLearnerSectionChange: (section: LearnerSection) => void;
   lang: Lang;
   onLangChange: (lang: Lang) => void;
   engineLabel: string;
@@ -15,12 +18,14 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   onTabChange,
+  learnerSection,
+  onLearnerSectionChange,
   lang,
   onLangChange,
   engineLabel,
 }) => {
   const t = translations[lang];
-  const tabs: Tab[] = ["assess", "roadmap", "verify", "recruiter", "fairness"];
+  const tabs: Tab[] = ["learner", "verify", "recruiter", "fairness"];
 
   return (
     <header style={{ marginBottom: 12 }}>
@@ -79,6 +84,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       <nav
+        aria-label="Main navigation"
         style={{
           display: "flex",
           flexWrap: "wrap",
@@ -107,6 +113,34 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         ))}
       </nav>
+
+      {activeTab === "learner" && (
+        <nav
+          aria-label="Learner views"
+          style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 8 }}
+        >
+          {(["assess", "roadmap"] as LearnerSection[]).map((section) => (
+            <button
+              key={section}
+              type="button"
+              onClick={() => onLearnerSectionChange(section)}
+              aria-current={learnerSection === section ? "page" : undefined}
+              style={{
+                padding: "5px 9px",
+                fontSize: 12,
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+                background: learnerSection === section ? "#fff" : "transparent",
+                color: "#334155",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {t.learnerSections[section]}
+            </button>
+          ))}
+        </nav>
+      )}
     </header>
   );
 };
