@@ -1,0 +1,464 @@
+import { randomUUID } from "node:crypto";
+import express from "express";
+import cors from "cors";
+import { z } from "zod";
+import { pool } from "./db.js";
+import {
+  publicJwks,
+  publicKeyPem,
+  sha256Hex,
+  signJws,
+  verifyJws,
+} from "./credential.js";
+import {
+  checkRecallCorrectness,
+  evaluateAdvisoryAntiCheat,
+  recallThetaToLevel,
+  selectNextStep,
+  updateTheta,
+} from "./adaptive.js";
+import { scoreOpenAnswer, SupportedLang, getSampleValidationMeta } from "./scorer.js";
+import { generateRoadmap } from "./roadmap.js";
+import { getCoverageStats, runFairnessAudit } from "./fairness.js";
+
+const app = express();
+app.use(cors(), express.json({ limit: "256kb" }));
+
+// --- Health ---
+app.get("/api/health", async (_req, res) => {
+  const { rows: [c] } = await pool.query(`
+    SELECT
+      (SELECT count(*)::int FROM skills) AS skills,
+      (SELECT count(*)::int FROM items) AS items,
+      (SELECT count(*)::int FROM prompts) AS prompts
+  `);
+  res.json({
+    ok: true,
+    skills: c.skills,
+    items: c.items,
+    prompts: c.prompts,
+    llmConfigured: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+    sampleAnswers: getSampleValidationMeta(),
+  });
+});
+
+// Placeholder note for teammate Sumangala (Issues #1, #2):
+// Mount server/src/routes/catalog.ts and server/src/routes/recruiter.ts here after PR merge.
+
+// --- M1: Adaptive Assessment & Explainable Open-Answer Scoring ---
+const StartSchema = z.object({
+  learnerId: z.string().min(1).default("L001"),
+  roleId: z.string().optional(),
+  preferredLang: z.enum(["en", "hi", "kn"]).optional(),
+});
+
+async function handleNext(req: express.Request, res: express.Response) {
+  const parsed = StartSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: "invalid_request", details: parsed.error.flatten() });
+  const next = await selectNextStep(parsed.data.learnerId, parsed.data.roleId);
+  if (!next) return res.status(404).json({ error: "learner_not_found" });
+  return res.json(next);
+}
+
+app.post("/api/assess/start", handleNext);
+app.post("/api/assess/next", handleNext);
+
+const AnswerSchema = z.object({
+  clientResponseId: z.string().min(1),
+  learnerId: z.string().min(1),
+  itemId: z.string().nullable().optional(),
+  promptId: z.string().nullable().optional(),
+  answerText: z.string(),
+  lang: z.enum(["en", "hi", "kn"]).default("en"),
+  signals: z
+    .object({
+      dwellMs: z.number().nonnegative().optional(),
+      tabBlurCount: z.number().int().nonnegative().optional(),
+      pasteCount: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+});
+
+app.post("/api/assess/answer", async (req, res) => {
+  const parsed = AnswerSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: "invalid_request", details: parsed.error.flatten() });
+  const { clientResponseId, learnerId, itemId, promptId, answerText, lang, signals } = parsed.data;
+  if (!itemId && !promptId) return res.status(400).json({ error: "itemId_or_promptId_required" });
+
+  // Idempotency check
+  const existing = await pool.query(
+    "SELECT * FROM attempts WHERE client_response_id = $1",
+    [clientResponseId]
+  );
+  if (existing.rows[0]) {
+    const a = existing.rows[0];
+    const lRes = await pool.query("SELECT theta FROM learners WHERE learner_id = $1", [learnerId]);
+    return res.json({
+      idempotentReplay: true,
+      skillId: null,
+      newTheta: Number(lRes.rows[0]?.theta ?? 0),
+      awardedLevel: a.rubric_score ?? (a.correct ? 2 : 0),
+      correct: a.correct,
+      scorerMode: a.scorer_mode,
+      rubricScore: a.rubric_score,
+      reasoning: a.rubric_reasoning,
+      evidenceQuotes: a.evidence_quotes ?? [],
+      aiAdvisoryFlag: a.ai_advisory_flag,
+      followupPromptId: a.ai_advisory_flag ? "P3" : null,
+    });
+  }
+
+  const lRes = await pool.query(
+    "SELECT learner_id, theta FROM learners WHERE learner_id = $1",
+    [learnerId]
+  );
+  if (!lRes.rows[0]) return res.status(404).json({ error: "learner_not_found" });
+  const curTheta = Number(lRes.rows[0].theta ?? 0);
+
+  // Branch A: Open-answer prompt (identity-blind scorer, can reach Level 0-4)
+  if (promptId) {
+    const pRes = await pool.query(
+      "SELECT prompt_id, skill_id, source FROM prompts WHERE prompt_id = $1",
+      [promptId]
+    );
+    if (!pRes.rows[0]) return res.status(404).json({ error: "prompt_not_found" });
+    const prompt = pRes.rows[0];
+
+    const scored = await scoreOpenAnswer(promptId, answerText, lang as SupportedLang);
+    const advisory = evaluateAdvisoryAntiCheat(answerText, signals);
+    const newTheta = Math.max(-3, Math.min(3, Number((curTheta + (scored.rubricScore - 2) * 0.25).toFixed(3))));
+    const skillId = prompt.skill_id ?? "S17";
+
+    await pool.query(
+      `INSERT INTO attempts
+        (client_response_id, learner_id, prompt_id, answer_text, lang, dwell_ms, tab_blur_count, paste_count,
+         ai_advisory_flag, rubric_score, rubric_reasoning, evidence_quotes, scorer_mode, data_origin, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,'live_session',now())`,
+      [
+        clientResponseId,
+        learnerId,
+        promptId,
+        answerText,
+        lang,
+        Math.round(signals?.dwellMs ?? 0),
+        signals?.tabBlurCount ?? 0,
+        signals?.pasteCount ?? 0,
+        advisory.aiAdvisoryFlag,
+        scored.rubricScore,
+        scored.reasoning,
+        JSON.stringify(scored.evidenceQuotes),
+        scored.scorerMode,
+      ]
+    );
+
+    await pool.query("UPDATE learners SET theta = $1 WHERE learner_id = $2", [newTheta, learnerId]);
+    await pool.query(
+      `INSERT INTO skill_evidence (learner_id, skill_id, level, evidence_type, explanation, data_origin)
+       VALUES ($1,$2,$3,'open_answer',$4::jsonb,'live_session')`,
+      [
+        learnerId,
+        skillId,
+        scored.rubricScore,
+        JSON.stringify({
+          promptId,
+          rubricScore: scored.rubricScore,
+          scorerMode: scored.scorerMode,
+          cached: scored.cached,
+          criterionMet: scored.criterionMet,
+          missingForNext: scored.missingForNext,
+          reasoning: scored.reasoning,
+          evidenceQuotes: scored.evidenceQuotes,
+          aiAdvisoryFlag: advisory.aiAdvisoryFlag,
+          source: prompt.source,
+        }),
+      ]
+    );
+
+    return res.json({
+      idempotentReplay: false,
+      skillId,
+      newTheta,
+      awardedLevel: scored.rubricScore,
+      maxLevelCap: 4,
+      correct: null,
+      scorerMode: scored.scorerMode,
+      cached: scored.cached,
+      rubricScore: scored.rubricScore,
+      criterionMet: scored.criterionMet,
+      missingForNext: scored.missingForNext,
+      reasoning: scored.reasoning,
+      evidenceQuotes: scored.evidenceQuotes,
+      aiAdvisoryFlag: advisory.aiAdvisoryFlag,
+      advisoryReason: advisory.reason,
+      followupPromptId: advisory.aiAdvisoryFlag && promptId !== "P3" ? "P3" : null,
+      source: prompt.source,
+    });
+  }
+
+  // Branch B: Recall / predict_output item (strictly capped at Level 2)
+  const iRes = await pool.query(
+    "SELECT item_id, skill_id, answer_key, difficulty, max_level, source FROM items WHERE item_id = $1",
+    [itemId]
+  );
+  if (!iRes.rows[0]) return res.status(404).json({ error: "item_not_found" });
+  const item = iRes.rows[0];
+  const correct = checkRecallCorrectness(answerText, item.answer_key ?? "");
+  const newTheta = updateTheta(curTheta, Number(item.difficulty), correct);
+  const awardedLevel = Math.min(Number(item.max_level ?? 2), recallThetaToLevel(newTheta, correct));
+  const reasoning = correct
+    ? `Matched expected output/concept (${item.answer_key}). Recall items are capped at Level 2 — answer an open prompt for Level 3–4.`
+    : `Expected "${item.answer_key}". Difficulty adapts downward based on Rasch/IRT-lite update.`;
+
+  await pool.query(
+    `INSERT INTO attempts
+      (client_response_id, learner_id, item_id, correct, answer_text, lang, dwell_ms, tab_blur_count, paste_count,
+       ai_advisory_flag, rubric_score, rubric_reasoning, evidence_quotes, scorer_mode, data_origin, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,$10,$11,'[]'::jsonb,'exact','live_session',now())`,
+    [
+      clientResponseId,
+      learnerId,
+      item.item_id,
+      correct,
+      answerText,
+      lang,
+      Math.round(signals?.dwellMs ?? 0),
+      signals?.tabBlurCount ?? 0,
+      signals?.pasteCount ?? 0,
+      awardedLevel,
+      reasoning,
+    ]
+  );
+
+  await pool.query("UPDATE learners SET theta = $1 WHERE learner_id = $2", [newTheta, learnerId]);
+  await pool.query(
+    `INSERT INTO skill_evidence (learner_id, skill_id, level, evidence_type, explanation, data_origin)
+     VALUES ($1,$2,$3,'recall',$4::jsonb,'live_session')`,
+    [
+      learnerId,
+      item.skill_id,
+      awardedLevel,
+      JSON.stringify({
+        itemId: item.item_id,
+        correct,
+        difficulty: item.difficulty,
+        thetaAfter: newTheta,
+        maxLevelCap: 2,
+        reasoning,
+        source: item.source,
+      }),
+    ]
+  );
+
+  return res.json({
+    idempotentReplay: false,
+    skillId: item.skill_id,
+    newTheta,
+    awardedLevel,
+    maxLevelCap: 2,
+    correct,
+    scorerMode: "exact",
+    rubricScore: awardedLevel,
+    reasoning,
+    evidenceQuotes: [],
+    aiAdvisoryFlag: false,
+    advisoryReason: null,
+    followupPromptId: null,
+    source: item.source,
+  });
+});
+
+// --- Blind Learner Profile (zero PII/marks/college_tier) ---
+app.get("/api/profile/:learnerId", async (req, res) => {
+  const { learnerId } = req.params;
+  const lRes = await pool.query(
+    "SELECT learner_id, handle, preferred_language, target_role, weekly_hours, connectivity, theta, data_origin FROM learners WHERE learner_id = $1",
+    [learnerId]
+  );
+  if (!lRes.rows[0]) return res.status(404).json({ error: "learner_not_found" });
+  const l = lRes.rows[0];
+
+  const evRes = await pool.query(
+    `SELECT DISTINCT ON (se.skill_id)
+       se.skill_id, s.name, se.level, se.evidence_type, se.explanation, se.data_origin, se.created_at
+     FROM skill_evidence se
+     JOIN skills s ON s.skill_id = se.skill_id
+     WHERE se.learner_id = $1
+     ORDER BY se.skill_id, se.created_at DESC, se.id DESC`,
+    [learnerId]
+  );
+
+  const growthRes = await pool.query(
+    `SELECT data_origin, ROUND(AVG(level)::numeric, 2)::float AS avg_level, count(*)::int AS skill_count
+     FROM skill_evidence WHERE learner_id = $1 GROUP BY data_origin`,
+    [learnerId]
+  );
+
+  res.json({
+    learnerId: l.learner_id,
+    handle: l.handle,
+    preferredLanguage: l.preferred_language,
+    targetRole: l.target_role,
+    weeklyHours: l.weekly_hours,
+    connectivity: l.connectivity,
+    theta: Number(l.theta),
+    dataOrigin: l.data_origin,
+    skills: evRes.rows.map((r) => ({
+      skillId: r.skill_id,
+      name: r.name,
+      level: r.level,
+      evidenceType: r.evidence_type,
+      explanation: r.explanation,
+      dataOrigin: r.data_origin,
+      createdAt: r.created_at,
+    })),
+    growth: growthRes.rows,
+  });
+});
+
+// --- M2: Gap Map & Week-by-Week Roadmap ---
+app.post("/api/roadmap/generate", async (req, res) => {
+  const { learnerId = "L001", roleId, preferredLang } = req.body ?? {};
+  const plan = await generateRoadmap(String(learnerId), roleId, preferredLang);
+  if (!plan) return res.status(404).json({ error: "learner_not_found" });
+  res.json(plan);
+});
+
+app.get("/api/roadmap/:learnerId", async (req, res) => {
+  const roleId = typeof req.query.roleId === "string" ? req.query.roleId : undefined;
+  const preferredLang = typeof req.query.lang === "string" ? req.query.lang : undefined;
+  const plan = await generateRoadmap(req.params.learnerId, roleId, preferredLang);
+  if (!plan) return res.status(404).json({ error: "learner_not_found" });
+  res.json(plan);
+});
+
+// --- M3: Ed25519 JWS Credentials (jose) + Public Verify + Tamper Test ---
+app.get("/.well-known/jwks.json", async (_req, res) => res.json(await publicJwks()));
+app.get("/api/public-key", (_req, res) => res.type("text/plain").send(publicKeyPem()));
+
+async function handleIssueCredential(req: express.Request, res: express.Response) {
+  const { learnerId = "L001", roleId } = req.body ?? {};
+  const lRes = await pool.query(
+    "SELECT learner_id, handle, target_role, data_origin FROM learners WHERE learner_id = $1",
+    [learnerId]
+  );
+  if (!lRes.rows[0]) return res.status(404).json({ error: "learner_not_found" });
+  const l = lRes.rows[0];
+  const resolvedRole = roleId || l.target_role || "J01";
+
+  const evRes = await pool.query(
+    `SELECT DISTINCT ON (se.skill_id) se.skill_id, s.name, se.level, se.evidence_type, se.data_origin
+     FROM skill_evidence se JOIN skills s ON s.skill_id = se.skill_id
+     WHERE se.learner_id = $1
+     ORDER BY se.skill_id, se.created_at DESC, se.id DESC`,
+    [learnerId]
+  );
+
+  const verifiedSkills = evRes.rows.map((r) => ({
+    skill_id: r.skill_id,
+    name: r.name,
+    level: Number(r.level),
+    evidence_type: r.evidence_type,
+    data_origin: r.data_origin,
+  }));
+  const evidenceDigest = sha256Hex(verifiedSkills);
+  const id = `sp_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  const issuedAt = new Date().toISOString();
+  const dataOrigin = l.data_origin === "synthetic_seed" ? "demo_synthetic" : "live_session";
+
+  // STRICTLY ZERO PII: no first_name, gender, college_tier, or marks_percent
+  const payload = {
+    cred_id: id,
+    handle: l.handle,
+    role_id: resolvedRole,
+    verified_skills: verifiedSkills,
+    evidence_digest: evidenceDigest,
+    issued_at: issuedAt,
+    data_origin: dataOrigin,
+  };
+
+  const jws = await signJws(payload);
+  await pool.query(
+    `INSERT INTO credentials (id, learner_id, role_id, jws, payload, evidence_digest, data_origin, issued_at)
+     VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8)`,
+    [id, learnerId, resolvedRole, jws, JSON.stringify(payload), evidenceDigest, dataOrigin, issuedAt]
+  );
+
+  return res.status(201).json({
+    id,
+    jws,
+    evidenceDigest,
+    dataOrigin,
+    verifyUrl: `/verify/${id}`,
+    payload,
+  });
+}
+
+app.post("/api/credentials/issue", handleIssueCredential);
+app.post("/api/credentials", handleIssueCredential);
+
+async function handleVerifyById(req: express.Request, res: express.Response) {
+  const { rows } = await pool.query("SELECT * FROM credentials WHERE id = $1", [req.params.id]);
+  if (!rows[0]) return res.status(404).json({ valid: false, reason: "not_found" });
+  const row = rows[0];
+  const check = await verifyJws(row.jws);
+  return res.json({
+    valid: check.valid,
+    reason: check.reason ?? null,
+    id: row.id,
+    jws: row.jws,
+    payload: row.payload,
+    evidenceDigest: row.evidence_digest,
+    dataOrigin: row.data_origin,
+    issuedAt: row.issued_at,
+  });
+}
+
+app.get("/api/credentials/verify/:id", handleVerifyById);
+app.get("/api/verify/:id", handleVerifyById);
+
+async function handleVerifyRaw(req: express.Request, res: express.Response) {
+  const jws = typeof req.body?.jws === "string" ? req.body.jws.trim() : "";
+  if (!jws) return res.status(400).json({ valid: false, reason: "missing_jws" });
+  const result = await verifyJws(jws);
+  return res.json(result);
+}
+
+app.post("/api/credentials/verify-raw", handleVerifyRaw);
+app.post("/api/verify/raw", handleVerifyRaw);
+
+// --- M5: Live Fairness Audit & Coverage ---
+app.post("/api/fairness/run", async (_req, res) => {
+  const report = await runFairnessAudit();
+  res.json(report);
+});
+
+app.get("/api/fairness/latest", async (_req, res) => {
+  const { rows } = await pool.query(
+    "SELECT run_id, scorer_mode, n_probes, max_delta, results, created_at FROM fairness_runs ORDER BY created_at DESC LIMIT 1"
+  );
+  const coverage = await getCoverageStats();
+  if (!rows[0]) return res.json({ latest: null, coverage });
+  const r = rows[0];
+  res.json({
+    latest: {
+      runId: r.run_id,
+      disclaimer: "Basic fairness check on 5 synthetic probe sets (n = 20), not proof of unbiasedness.",
+      scorerMode: r.scorer_mode,
+      nProbes: r.n_probes,
+      maxDelta: r.max_delta,
+      passed: r.max_delta === 0,
+      sets: r.results,
+      createdAt: r.created_at,
+    },
+    coverage,
+  });
+});
+
+// Safe async error handler
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error(err);
+  res.status(500).json({ error: "internal_server_error" });
+});
+
+const port = Number(process.env.PORT ?? 4000);
+app.listen(port, () => console.log(`api on :${port}`));
