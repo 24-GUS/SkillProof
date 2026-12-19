@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
 import { DATA_DIR, pool } from "./db.js";
-import { scoreOpenAnswer } from "./scorer.js";
+import { getHoldoutSamples, scoreOpenAnswer, type SupportedLang } from "./scorer.js";
 
 type ProbeRow = {
   probe_set: string;
@@ -104,5 +104,67 @@ export async function runFairnessAudit() {
     passed: globalMaxDelta === 0,
     sets,
     coverage: await getCoverageStats(),
+  };
+}
+
+export async function runHoldoutCalibration() {
+  const holdout = getHoldoutSamples();
+  const details = [];
+  const modes = new Set<string>();
+  const byLang: Record<string, { n: number; exact: number; withinOne: number; absErrSum: number }> = {};
+
+  for (const row of holdout) {
+    const lang: SupportedLang =
+      row.language === "kn" || row.language === "hi" ? row.language : "en";
+    const humanScore = Number(row.human_score_0_to_4);
+    const result = await scoreOpenAnswer(row.prompt_id, row.answer_text, lang);
+    modes.add(result.scorerMode);
+    const diff = Math.abs(result.rubricScore - humanScore);
+    const exact = diff === 0;
+    const withinOne = diff <= 1;
+
+    if (!byLang[lang]) byLang[lang] = { n: 0, exact: 0, withinOne: 0, absErrSum: 0 };
+    byLang[lang].n += 1;
+    if (exact) byLang[lang].exact += 1;
+    if (withinOne) byLang[lang].withinOne += 1;
+    byLang[lang].absErrSum += diff;
+
+    details.push({
+      answerId: row.answer_id,
+      promptId: row.prompt_id,
+      language: lang,
+      humanScore,
+      predictedScore: result.rubricScore,
+      absError: diff,
+      scorerMode: result.scorerMode,
+    });
+  }
+
+  const n = details.length;
+  const exactTotal = details.filter((d) => d.absError === 0).length;
+  const withinOneTotal = details.filter((d) => d.absError <= 1).length;
+  const mae = n > 0 ? Number((details.reduce((s, d) => s + d.absError, 0) / n).toFixed(2)) : 0;
+
+  const perLanguage = Object.fromEntries(
+    Object.entries(byLang).map(([lang, st]) => [
+      lang,
+      {
+        n: st.n,
+        exactMatchPct: Number(((st.exact / st.n) * 100).toFixed(1)),
+        withinOnePct: Number(((st.withinOne / st.n) * 100).toFixed(1)),
+        mae: Number((st.absErrSum / st.n).toFixed(2)),
+      },
+    ])
+  );
+
+  return {
+    holdoutCount: n,
+    exactMatchPct: n > 0 ? Number(((exactTotal / n) * 100).toFixed(1)) : 0,
+    withinOnePct: n > 0 ? Number(((withinOneTotal / n) * 100).toFixed(1)) : 0,
+    mae,
+    scorerMode: modes.size === 1 ? Array.from(modes)[0] : "mixed",
+    perLanguage,
+    note: "Evaluated on unseen holdout rows of sample_answers.csv (excludes the 8 few-shot anchor rows). Small n — treat as directional calibration, not a benchmark claim.",
+    rows: details,
   };
 }

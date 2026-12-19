@@ -26,10 +26,21 @@ type Coverage = {
   totalSkills: number;
 };
 
+type CalibrationReport = {
+  holdoutCount: number;
+  exactMatchPct: number;
+  withinOnePct: number;
+  mae: number;
+  scorerMode: string;
+  perLanguage: Record<string, { n: number; exactMatchPct: number; withinOnePct: number; mae: number }>;
+  note: string;
+};
+
 export function FairnessPage({ lang }: { lang: Lang }) {
   const t = translations[lang];
   const [report, setReport] = useState<FairnessReport | null>(null);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [calibration, setCalibration] = useState<CalibrationReport | null>(null);
   const [running, setRunning] = useState(false);
 
   useEffect(() => {
@@ -39,6 +50,10 @@ export function FairnessPage({ lang }: { lang: Lang }) {
         if (d.latest) setReport(d.latest);
         if (d.coverage) setCoverage(d.coverage);
       })
+      .catch(() => {});
+    fetch("/api/fairness/calibration")
+      .then((r) => r.json())
+      .then((c) => setCalibration(c))
       .catch(() => {});
   }, []);
 
@@ -118,6 +133,55 @@ export function FairnessPage({ lang }: { lang: Lang }) {
           </div>
         )}
       </div>
+
+      {calibration && (
+        <div style={card}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+            <strong style={{ fontSize: 13 }}>
+              Human-Rubric Calibration ({calibration.holdoutCount} Unseen Holdout Answers)
+            </strong>
+            <span style={{ fontSize: 11, color: "#475569" }}>
+              mode: <code>{calibration.scorerMode}</code>
+            </span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8, fontSize: 12 }}>
+            <span style={{ padding: "3px 8px", borderRadius: 6, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+              Exact Match: <strong>{calibration.exactMatchPct}%</strong>
+            </span>
+            <span style={{ padding: "3px 8px", borderRadius: 6, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534" }}>
+              Within ±1: <strong>{calibration.withinOnePct}%</strong>
+            </span>
+            <span style={{ padding: "3px 8px", borderRadius: 6, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+              MAE: <strong>{calibration.mae}</strong>
+            </span>
+          </div>
+          <div style={{ overflowX: "auto", marginTop: 8 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                  <th style={th}>Language</th>
+                  <th style={th}>n</th>
+                  <th style={th}>Exact Match</th>
+                  <th style={th}>Within ±1</th>
+                  <th style={th}>MAE</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(calibration.perLanguage).map(([code, st]) => (
+                  <tr key={code}>
+                    <td style={td}><strong>{code.toUpperCase()}</strong></td>
+                    <td style={td}>{st.n}</td>
+                    <td style={td}>{st.exactMatchPct}%</td>
+                    <td style={td}>{st.withinOnePct}%</td>
+                    <td style={td}>{st.mae}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>{calibration.note}</div>
+        </div>
+      )}
 
       {coverage && (
         <div style={card}>

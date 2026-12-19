@@ -281,3 +281,7 @@ export function getSampleValidationMeta() {
     holdoutCount: ALL_SAMPLES.length - ANCHORS.length,
   };
 }
+
+export function getHoldoutSamples(): SampleRow[] {
+  return ALL_SAMPLES.filter((r) => !ANCHOR_IDS.has(r.answer_id));
+}

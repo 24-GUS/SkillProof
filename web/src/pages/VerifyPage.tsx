@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import translations from "../i18n/translations.json";
 import type { Lang } from "../components/Navbar";
 
@@ -40,6 +41,40 @@ function mutateJwsSignature(jws: string): string {
   return `${parts[0]}.${parts[1]}.${sig.slice(0, -1)}${replacement}`;
 }
 
+/** Real scannable QR code rendered via `qrcode` as a data URL. */
+function ScannableQr({ value, size = 104 }: { value: string; size?: number }) {
+  const [dataUrl, setDataUrl] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    if (!value) {
+      setDataUrl("");
+      return;
+    }
+    QRCode.toDataURL(value, { width: size * 2, margin: 1, color: { dark: "#0f172a", light: "#ffffff" } })
+      .then((url) => {
+        if (active) setDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [value, size]);
+
+  if (!dataUrl) return null;
+  return (
+    <img
+      src={dataUrl}
+      width={size}
+      height={size}
+      alt={`Scannable QR code for ${value}`}
+      style={{ border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff", flexShrink: 0 }}
+    />
+  );
+}
+
 export function VerifyPage({
   credentialId,
   lang,
@@ -54,6 +89,13 @@ export function VerifyPage({
   const [tamperCheck, setTamperCheck] = useState<{ valid: boolean; reason?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showExternal, setShowExternal] = useState(false);
+  const [externalJws, setExternalJws] = useState("");
+  const [externalResult, setExternalResult] = useState<{
+    valid: boolean;
+    reason?: string;
+    payload?: Record<string, unknown>;
+  } | null>(null);
 
   async function verifyId(id: string) {
     if (!id.trim()) return;
@@ -107,8 +149,56 @@ export function VerifyPage({
     }
   }
 
+  function downloadProof() {
+    if (!record || !payload) return;
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            id: record.id,
+            jws: record.jws,
+            payload,
+            evidenceDigest: record.evidenceDigest,
+            issuedAt: record.issuedAt,
+          },
+          null,
+          2
+        ),
+      ],
+      { type: "application/json" }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${payload.cred_id}.jws.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function verifyExternal() {
+    if (!externalJws.trim()) return;
+    setLoading(true);
+    setExternalResult(null);
+    try {
+      const res = await fetch("/api/credentials/verify-raw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jws: externalJws.trim() }),
+      });
+      setExternalResult(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const isCurrentlyValid = tampered ? Boolean(tamperCheck?.valid) : Boolean(record?.valid);
   const payload = record?.payload;
+  const verifyUrl =
+    payload && typeof window !== "undefined"
+      ? `${window.location.origin}/verify/${payload.cred_id}`
+      : payload
+        ? `/verify/${payload.cred_id}`
+        : "";
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
@@ -167,20 +257,28 @@ export function VerifyPage({
           </div>
 
           <div style={card}>
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
-              <div style={{ fontSize: 13 }}>
-                Blind Handle: <strong>{payload.handle}</strong> · Role: <strong>{payload.role_id}</strong>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, marginBottom: 10, alignItems: "flex-start" }}>
+              <div style={{ flex: 1, minWidth: 190 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                  <span style={{ fontSize: 13 }}>
+                    Blind Handle: <strong>{payload.handle}</strong> · Role: <strong>{payload.role_id}</strong>
+                  </span>
+                  <span style={badge}>
+                    {payload.data_origin === "demo_synthetic" ? "Demo data" : "Live session"}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11, color: "#475569", wordBreak: "break-all" }}>
+                  Credential ID: <code>{payload.cred_id}</code>
+                  <br />
+                  Evidence Digest (SHA-256): <code>{payload.evidence_digest}</code>
+                  <br />
+                  Zero PII included: no name, gender, college tier, or marks.
+                </div>
               </div>
-              <span style={badge}>
-                {payload.data_origin === "demo_synthetic" ? "Demo data" : "Live session"}
-              </span>
-            </div>
-            <div style={{ fontSize: 11, color: "#475569", wordBreak: "break-all", marginBottom: 10 }}>
-              Credential ID: <code>{payload.cred_id}</code>
-              <br />
-              Evidence Digest (SHA-256): <code>{payload.evidence_digest}</code>
-              <br />
-              Zero PII included: no name, gender, college tier, or marks.
+              <div style={{ display: "grid", justifyItems: "center", gap: 4 }}>
+                <ScannableQr value={verifyUrl} size={96} />
+                <span style={{ fontSize: 10, color: "#64748b" }}>/verify/{payload.cred_id}</span>
+              </div>
             </div>
 
             <div style={{ display: "grid", gap: 6 }}>
@@ -225,10 +323,98 @@ export function VerifyPage({
               >
                 {tampered ? t.restore_valid : t.simulate_tamper}
               </button>
+              <button
+                type="button"
+                onClick={downloadProof}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  color: "#0f172a",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Download Signed Proof (.jws.json)
+              </button>
             </div>
           </div>
         </>
       )}
+
+      <div style={card}>
+        <button
+          type="button"
+          onClick={() => setShowExternal((v) => !v)}
+          style={{
+            background: "none",
+            border: "none",
+            padding: 0,
+            color: "#0f172a",
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          {showExternal ? "▾" : "▸"} Verify External JWS (Stateless)
+        </button>
+        {showExternal && (
+          <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
+            <textarea
+              rows={3}
+              value={externalJws}
+              onChange={(e) => setExternalJws(e.target.value)}
+              placeholder="Paste any compact EdDSA JWS string (eyJhbGciOiJFZERTQSIs...) to verify without database lookup"
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                padding: 8,
+                borderRadius: 6,
+                border: "1px solid #cbd5e1",
+                fontSize: 12,
+                fontFamily: "ui-monospace, monospace",
+              }}
+            />
+            <div>
+              <button
+                type="button"
+                onClick={() => void verifyExternal()}
+                disabled={loading || !externalJws.trim()}
+                style={btnPrimary}
+              >
+                Verify Raw JWS
+              </button>
+            </div>
+            {externalResult && (
+              <div
+                style={{
+                  padding: 8,
+                  borderRadius: 6,
+                  fontSize: 12,
+                  border: externalResult.valid ? "1px solid #16a34a" : "1px solid #dc2626",
+                  background: externalResult.valid ? "#f0fdf4" : "#fef2f2",
+                  color: externalResult.valid ? "#166534" : "#991b1b",
+                }}
+              >
+                {externalResult.valid ? (
+                  <>
+                    <strong>✓ Valid Ed25519 JWS</strong>
+                    <pre style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", fontSize: 11 }}>
+                      {JSON.stringify(externalResult.payload, null, 2)}
+                    </pre>
+                  </>
+                ) : (
+                  <>
+                    <strong>✕ Invalid JWS</strong> — <code>{externalResult.reason ?? "signature_mismatch"}</code>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

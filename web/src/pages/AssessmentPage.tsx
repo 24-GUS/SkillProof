@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import translations from "../i18n/translations.json";
 import type { Lang } from "../components/Navbar";
 
@@ -51,6 +51,19 @@ type IssuedCred = {
   jws: string;
 };
 
+type QueuedSubmission = {
+  clientResponseId: string;
+  learnerId: string;
+  itemId: string | null;
+  promptId: string | null;
+  answerText: string;
+  lang: Lang;
+  signals: { dwellMs: number; tabBlurCount: number; pasteCount: number };
+  queuedAt: string;
+};
+
+const QUEUE_KEY = "sp_offline_queue";
+
 const ROLES = [
   { id: "J01", label: "J01 · Junior Software Developer" },
   { id: "J02", label: "J02 · Web Developer (trainee)" },
@@ -68,6 +81,46 @@ const SAMPLE_ANSWERS: Record<"en" | "kn" | "hi", string> = {
   kn: "ಇಂಡೆಕ್ಸ್ ಎಂದರೆ ಪುಸ್ತಕದ ಹಿಂದಿನ ಪಟ್ಟಿ ಇದ್ದಂತೆ. ಅದರಿಂದ ನಮಗೆ ಬೇಕಾದ ಪುಟ ನೇರವಾಗಿ ಸಿಗುತ್ತದೆ. ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಹುಡುಕಾಟ ವೇಗವಾಗುತ್ತದೆ, ಆದರೆ ಸ್ವಲ್ಪ ಹೆಚ್ಚು ಜಾಗ ಬೇಕಾಗುತ್ತದೆ.",
   hi: "इंडेक्स किताब के पीछे की सूची जैसा होता है। उससे हमें सीधे सही पन्ना मिल जाता है, पूरी किताब नहीं पढ़नी पड़ती। डेटाबेस में भी यही होता है, ढूँढना तेज़ हो जाता है, पर थोड़ी जगह ज़्यादा लगती है।",
 };
+
+const SPEECH_LOCALE: Record<Lang, string> = {
+  en: "en-IN",
+  kn: "kn-IN",
+  hi: "hi-IN",
+};
+
+type BrowserSpeechRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((ev: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => BrowserSpeechRecognition;
+  webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+};
+
+function readQueue(): QueuedSubmission[] {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(q: QueuedSubmission[]) {
+  try {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function AssessmentPage({
   learnerId,
@@ -93,6 +146,21 @@ export function AssessmentPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Offline-resilient queue state
+  const [queue, setQueue] = useState<QueuedSubmission[]>(() => readQueue());
+  const [syncing, setSyncing] = useState(false);
+
+  // Voice input state
+  const [listening, setListening] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  const SpeechCtor =
+    typeof window !== "undefined"
+      ? (window as SpeechWindow).SpeechRecognition ?? (window as SpeechWindow).webkitSpeechRecognition
+      : undefined;
+  const speechSupported = Boolean(SpeechCtor);
+
   const startTimeRef = useRef<number>(Date.now());
   const blurCountRef = useRef<number>(0);
   const pasteCountRef = useRef<number>(0);
@@ -105,10 +173,97 @@ export function AssessmentPage({
     return () => window.removeEventListener("blur", onBlur);
   }, []);
 
+  const syncQueue = useCallback(async () => {
+    const current = readQueue();
+    if (current.length === 0) return;
+    setSyncing(true);
+    const remaining: QueuedSubmission[] = [];
+    let lastResult: AnswerResult | null = null;
+    for (const item of current) {
+      try {
+        const res = await fetch("/api/assess/answer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientResponseId: item.clientResponseId,
+            learnerId: item.learnerId,
+            itemId: item.itemId,
+            promptId: item.promptId,
+            answerText: item.answerText,
+            lang: item.lang,
+            signals: item.signals,
+          }),
+        });
+        if (!res.ok) {
+          remaining.push(item);
+          continue;
+        }
+        lastResult = (await res.json()) as AnswerResult;
+      } catch {
+        remaining.push(item);
+      }
+    }
+    writeQueue(remaining);
+    setQueue(remaining);
+    if (lastResult && remaining.length === 0) {
+      setResult(lastResult);
+    }
+    setSyncing(false);
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => {
+      void syncQueue();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [syncQueue]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
   function resetSignals() {
     startTimeRef.current = Date.now();
     blurCountRef.current = 0;
     pasteCountRef.current = 0;
+  }
+
+  function toggleVoice() {
+    if (!SpeechCtor) return;
+    setSpeechError(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    try {
+      const rec = new SpeechCtor();
+      rec.lang = SPEECH_LOCALE[lang];
+      rec.continuous = true;
+      rec.interimResults = true;
+      const baseText = answer ? `${answer.trim()} ` : "";
+      rec.onresult = (ev) => {
+        let transcript = "";
+        for (let i = 0; i < ev.results.length; i++) {
+          transcript += ev.results[i][0]?.transcript ?? "";
+        }
+        setAnswer(baseText + transcript.trim());
+      };
+      rec.onerror = (ev) => {
+        setSpeechError(ev.error ? `Mic error: ${ev.error}` : "Voice recognition error.");
+        setListening(false);
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      rec.start();
+      setListening(true);
+    } catch {
+      setSpeechError("Could not start microphone.");
+      setListening(false);
+    }
   }
 
   async function loadNext(forceOpenPromptId?: string) {
@@ -116,6 +271,11 @@ export function AssessmentPage({
     setError(null);
     setResult(null);
     setAnswer("");
+    setSpeechError(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+    }
     try {
       const res = await fetch("/api/assess/start", {
         method: "POST",
@@ -145,28 +305,49 @@ export function AssessmentPage({
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random()}`;
+    const payload: QueuedSubmission = {
+      clientResponseId,
+      learnerId,
+      itemId: step.kind === "item" ? step.item?.item_id ?? null : null,
+      promptId: step.kind === "open_answer" ? step.prompt?.prompt_id ?? null : null,
+      answerText: answer,
+      lang,
+      signals: {
+        dwellMs: Date.now() - startTimeRef.current,
+        tabBlurCount: blurCountRef.current,
+        pasteCount: pasteCountRef.current,
+      },
+      queuedAt: new Date().toISOString(),
+    };
+
     try {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        throw new TypeError("Offline");
+      }
       const res = await fetch("/api/assess/answer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clientResponseId,
-          learnerId,
-          itemId: step.kind === "item" ? step.item?.item_id : null,
-          promptId: step.kind === "open_answer" ? step.prompt?.prompt_id : null,
-          answerText: answer,
-          lang,
-          signals: {
-            dwellMs: Date.now() - startTimeRef.current,
-            tabBlurCount: blurCountRef.current,
-            pasteCount: pasteCountRef.current,
-          },
+          clientResponseId: payload.clientResponseId,
+          learnerId: payload.learnerId,
+          itemId: payload.itemId,
+          promptId: payload.promptId,
+          answerText: payload.answerText,
+          lang: payload.lang,
+          signals: payload.signals,
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setResult((await res.json()) as AnswerResult);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Submit failed");
+      // Queue idempotently on offline / network TypeError
+      if ((typeof navigator !== "undefined" && !navigator.onLine) || e instanceof TypeError) {
+        const nextQueue = [...readQueue(), payload];
+        writeQueue(nextQueue);
+        setQueue(nextQueue);
+      } else {
+        setError(e instanceof Error ? e.message : "Submit failed");
+      }
     } finally {
       setLoading(false);
     }
@@ -198,6 +379,44 @@ export function AssessmentPage({
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
+      {queue.length > 0 && (
+        <div
+          style={{
+            ...card,
+            borderColor: "#d97706",
+            background: "#fffbeb",
+            color: "#92400e",
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <span>
+            Offline — {queue.length} answer{queue.length === 1 ? "" : "s"} queued locally. Will auto-sync when online.
+          </span>
+          <button
+            type="button"
+            onClick={() => void syncQueue()}
+            disabled={syncing}
+            style={{
+              padding: "4px 10px",
+              borderRadius: 6,
+              border: "1px solid #d97706",
+              background: "#fff",
+              color: "#92400e",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            {syncing ? "Syncing…" : "Sync Now"}
+          </button>
+        </div>
+      )}
+
       <div style={card}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <label style={{ fontSize: 12 }}>
@@ -270,11 +489,36 @@ export function AssessmentPage({
           </pre>
 
           {step.kind === "open_answer" && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8, alignItems: "center" }}>
               <button type="button" onClick={() => loadSample("en")} style={samplePill}>{t.load_sample_en}</button>
               <button type="button" onClick={() => loadSample("kn")} style={samplePill}>{t.load_sample_kn}</button>
               <button type="button" onClick={() => loadSample("hi")} style={samplePill}>{t.load_sample_hi}</button>
+              <button
+                type="button"
+                onClick={toggleVoice}
+                disabled={!speechSupported}
+                title={
+                  speechSupported
+                    ? `Voice input (${SPEECH_LOCALE[lang]})`
+                    : "SpeechRecognition is not supported in this browser (try Chrome or Edge)."
+                }
+                style={{
+                  ...samplePill,
+                  borderColor: listening ? "#dc2626" : "#0f766e",
+                  background: listening ? "#fef2f2" : "#f0fdfa",
+                  color: listening ? "#991b1b" : "#0f766e",
+                  fontWeight: 600,
+                  opacity: speechSupported ? 1 : 0.55,
+                  cursor: speechSupported ? "pointer" : "not-allowed",
+                }}
+              >
+                {listening ? `Stop Mic (${SPEECH_LOCALE[lang]})` : "Speak Answer (Mic)"}
+              </button>
             </div>
+          )}
+
+          {speechError && (
+            <div style={{ fontSize: 11, color: "#991b1b", marginBottom: 6 }}>{speechError}</div>
           )}
 
           <textarea

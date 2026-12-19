@@ -19,7 +19,7 @@ import {
 } from "./adaptive.js";
 import { scoreOpenAnswer, SupportedLang, getSampleValidationMeta } from "./scorer.js";
 import { generateRoadmap } from "./roadmap.js";
-import { getCoverageStats, runFairnessAudit } from "./fairness.js";
+import { getCoverageStats, runFairnessAudit, runHoldoutCalibration } from "./fairness.js";
 import catalogRouter from "./routes/catalog.js";
 import recruiterRouter from "./routes/recruiter.js";
 
@@ -449,6 +449,11 @@ app.post("/api/verify/raw", handleVerifyRaw);
 app.post("/api/fairness/run", async (_req, res) => {
   const report = await runFairnessAudit();
   res.json(report);
+});
+
+app.get("/api/fairness/calibration", async (_req, res) => {
+  const cal = await runHoldoutCalibration();
+  res.json(cal);
 });
 
 app.get("/api/fairness/latest", async (_req, res) => {
