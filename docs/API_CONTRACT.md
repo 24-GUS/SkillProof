@@ -187,7 +187,7 @@ Returns blind learner profile, verified skill levels with explainable evidence, 
       "cred_id": "sp_9f2a...",
       "handle": "CAND-001",
       "role_id": "J01",
-      "verified_skills": [{ "skill_id": "S05", "level": 3, "evidence_type": "open_answer", "source": "kit" }],
+      "verified_skills": [{ "skill_id": "S05", "level": 3, "evidence_type": "open_answer", "evidence_quotes": ["ಪುಸ್ತಕದ ಹಿಂದಿನ ಪಟ್ಟಿ ಇದ್ದಂತೆ"], "source": "kit" }],
       "evidence_digest": "a3f1...c9",
       "issued_at": "2026-12-20T01:20:00Z",
       "data_origin": "demo_synthetic"

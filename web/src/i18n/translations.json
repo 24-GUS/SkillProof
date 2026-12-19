@@ -21,7 +21,7 @@
     "load_sample_en": "Load Sample Answer (EN)",
     "load_sample_kn": "Load Sample Answer (ಕನ್ನಡ)",
     "load_sample_hi": "Load Sample Answer (हिन्दी)",
-    "simulate_tamper": "Simulate Tamper",
+    "simulate_tamper": "Simulate Tamper Test",
     "restore_valid": "Restore Valid Signature",
     "run_audit": "Run Live Probe Audit (n=20)",
     "levels": {

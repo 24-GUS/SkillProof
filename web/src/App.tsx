@@ -6,8 +6,14 @@ import { VerifyPage } from "./pages/VerifyPage";
 import { RecruiterPage } from "./pages/RecruiterPage";
 import { FairnessPage } from "./pages/FairnessPage";
 
+function getCredentialIdFromPath(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.location.pathname.match(/^\/verify\/([^/]+)\/?$/)?.[1] ?? null;
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>("learner");
+  const [pathCredentialId, setPathCredentialId] = useState(getCredentialIdFromPath);
+  const [tab, setTab] = useState<Tab>(() => (getCredentialIdFromPath() ? "verify" : "learner"));
   const [learnerSection, setLearnerSection] = useState<LearnerSection>("assess");
   const [lang, setLang] = useState<Lang>(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem("sp_lang") : null;
@@ -17,6 +23,24 @@ export default function App() {
   const [roleId, setRoleId] = useState("J01");
   const [engineLabel, setEngineLabel] = useState("Rubric Engine: Checking…");
   const [issuedCredId, setIssuedCredId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const credentialId = getCredentialIdFromPath();
+      setPathCredentialId(credentialId);
+      setTab(credentialId ? "verify" : "learner");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  function handleTabChange(nextTab: Tab) {
+    setTab(nextTab);
+    if (nextTab !== "verify" && pathCredentialId) {
+      window.history.pushState(null, "", "/");
+      setPathCredentialId(null);
+    }
+  }
 
   useEffect(() => {
     localStorage.setItem("sp_lang", lang);
@@ -50,7 +74,7 @@ export default function App() {
     >
       <Navbar
         activeTab={tab}
-        onTabChange={setTab}
+        onTabChange={handleTabChange}
         learnerSection={learnerSection}
         onLearnerSectionChange={setLearnerSection}
         lang={lang}
@@ -78,7 +102,7 @@ export default function App() {
       )}
 
       {tab === "verify" && (
-        <VerifyPage credentialId={issuedCredId} lang={lang} />
+        <VerifyPage credentialId={pathCredentialId ?? issuedCredId} lang={lang} />
       )}
 
       {tab === "recruiter" && <RecruiterPage />}
