@@ -20,6 +20,8 @@ import {
 import { scoreOpenAnswer, SupportedLang, getSampleValidationMeta } from "./scorer.js";
 import { generateRoadmap } from "./roadmap.js";
 import { getCoverageStats, runFairnessAudit } from "./fairness.js";
+import catalogRouter from "./routes/catalog.js";
+import recruiterRouter from "./routes/recruiter.js";
 
 const app = express();
 app.use(cors(), express.json({ limit: "256kb" }));
@@ -42,19 +44,36 @@ app.get("/api/health", async (_req, res) => {
   });
 });
 
-// Placeholder note for teammate Sumangala (Issues #1, #2):
-// Mount server/src/routes/catalog.ts and server/src/routes/recruiter.ts here after PR merge.
+app.use("/api", catalogRouter);
+app.use("/api", recruiterRouter);
 
 // --- M1: Adaptive Assessment & Explainable Open-Answer Scoring ---
 const StartSchema = z.object({
   learnerId: z.string().min(1).default("L001"),
   roleId: z.string().optional(),
   preferredLang: z.enum(["en", "hi", "kn"]).optional(),
+  forceOpenPromptId: z.string().optional(),
 });
 
 async function handleNext(req: express.Request, res: express.Response) {
   const parsed = StartSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ error: "invalid_request", details: parsed.error.flatten() });
+  if (parsed.data.forceOpenPromptId) {
+    const lRes = await pool.query("SELECT theta, target_role FROM learners WHERE learner_id = $1", [parsed.data.learnerId]);
+    if (!lRes.rows[0]) return res.status(404).json({ error: "learner_not_found" });
+    const pRes = await pool.query(
+      "SELECT prompt_id, skill_id, prompt_text, source FROM prompts WHERE prompt_id = $1",
+      [parsed.data.forceOpenPromptId]
+    );
+    if (!pRes.rows[0]) return res.status(404).json({ error: "prompt_not_found" });
+    return res.json({
+      kind: "open_answer",
+      theta: Number(lRes.rows[0].theta ?? 0),
+      roleId: parsed.data.roleId || lRes.rows[0].target_role || "J01",
+      followupReason: null,
+      prompt: pRes.rows[0],
+    });
+  }
   const next = await selectNextStep(parsed.data.learnerId, parsed.data.roleId);
   if (!next) return res.status(404).json({ error: "learner_not_found" });
   return res.json(next);

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import translations from "../i18n/translations.json";
+import type { Lang } from "../components/Navbar";
 
 type NextPayload = {
   kind: "item" | "open_answer";
@@ -60,12 +62,11 @@ const ROLES = [
   { id: "J08", label: "J08 · Backend Trainee" },
 ];
 
-const LEVEL_LABEL: Record<number, string> = {
-  0: "0 · None",
-  1: "1 · Beginner",
-  2: "2 · Working",
-  3: "3 · Strong",
-  4: "4 · Advanced",
+// Demo answers drawn directly from data/answers/sample_answers.csv (A001, A008, A007)
+const SAMPLE_ANSWERS: Record<"en" | "kn" | "hi", string> = {
+  en: "Think of the index at the back of a textbook. Without it you read every page to find a topic. With it you jump straight to the page. A database index is the same: a sorted shortcut so searches over lakhs of orders are quick. The cost is a bit more space and slower writes, so we index only what we search often, like customer phone.",
+  kn: "ಇಂಡೆಕ್ಸ್ ಎಂದರೆ ಪುಸ್ತಕದ ಹಿಂದಿನ ಪಟ್ಟಿ ಇದ್ದಂತೆ. ಅದರಿಂದ ನಮಗೆ ಬೇಕಾದ ಪುಟ ನೇರವಾಗಿ ಸಿಗುತ್ತದೆ. ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಹುಡುಕಾಟ ವೇಗವಾಗುತ್ತದೆ, ಆದರೆ ಸ್ವಲ್ಪ ಹೆಚ್ಚು ಜಾಗ ಬೇಕಾಗುತ್ತದೆ.",
+  hi: "इंडेक्स किताब के पीछे की सूची जैसा होता है। उससे हमें सीधे सही पन्ना मिल जाता है, पूरी किताब नहीं पढ़नी पड़ती। डेटाबेस में भी यही होता है, ढूँढना तेज़ हो जाता है, पर थोड़ी जगह ज़्यादा लगती है।",
 };
 
 export function AssessmentPage({
@@ -74,23 +75,24 @@ export function AssessmentPage({
   roleId,
   setRoleId,
   lang,
+  onLangChange,
   onIssued,
 }: {
   learnerId: string;
   setLearnerId: (v: string) => void;
   roleId: string;
   setRoleId: (v: string) => void;
-  lang: "en" | "kn" | "hi";
+  lang: Lang;
+  onLangChange: (l: Lang) => void;
   onIssued: (cred: IssuedCred) => void;
 }) {
+  const t = translations[lang];
   const [step, setStep] = useState<NextPayload | null>(null);
   const [answer, setAnswer] = useState("");
   const [result, setResult] = useState<AnswerResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [issued, setIssued] = useState<IssuedCred | null>(null);
 
-  // Advisory anti-cheat signals (never lowers score)
   const startTimeRef = useRef<number>(Date.now());
   const blurCountRef = useRef<number>(0);
   const pasteCountRef = useRef<number>(0);
@@ -109,7 +111,7 @@ export function AssessmentPage({
     pasteCountRef.current = 0;
   }
 
-  async function loadNext() {
+  async function loadNext(forceOpenPromptId?: string) {
     setLoading(true);
     setError(null);
     setResult(null);
@@ -118,11 +120,15 @@ export function AssessmentPage({
       const res = await fetch("/api/assess/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ learnerId, roleId, preferredLang: lang }),
+        body: JSON.stringify({
+          learnerId,
+          roleId,
+          preferredLang: lang,
+          ...(forceOpenPromptId ? { forceOpenPromptId } : {}),
+        }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as NextPayload;
-      setStep(data);
+      setStep((await res.json()) as NextPayload);
       resetSignals();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load next item");
@@ -177,7 +183,6 @@ export function AssessmentPage({
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const cred = (await res.json()) as IssuedCred;
-      setIssued(cred);
       onIssued(cred);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Issue failed");
@@ -186,42 +191,54 @@ export function AssessmentPage({
     }
   }
 
+  function loadSample(sampleLang: Lang) {
+    onLangChange(sampleLang);
+    setAnswer(SAMPLE_ANSWERS[sampleLang]);
+  }
+
   return (
     <section style={{ display: "grid", gap: 12 }}>
       <div style={card}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <label style={{ fontSize: 12 }}>
-            Learner (Demo):{" "}
+            Learner:{" "}
             <input
               value={learnerId}
               onChange={(e) => setLearnerId(e.target.value.trim() || "L001")}
-              style={{ width: 72, padding: "4px 6px", border: "1px solid #cbd5e1", borderRadius: 4 }}
+              style={{ width: 64, padding: "4px 6px", border: "1px solid #cbd5e1", borderRadius: 4 }}
             />
           </label>
           <select
             value={roleId}
             onChange={(e) => setRoleId(e.target.value)}
-            style={{ flex: 1, minWidth: 180, padding: "4px 6px", border: "1px solid #cbd5e1", borderRadius: 4 }}
+            style={{ flex: 1, minWidth: 160, padding: "5px 6px", border: "1px solid #cbd5e1", borderRadius: 4, fontSize: 12 }}
           >
             {ROLES.map((r) => (
               <option key={r.id} value={r.id}>{r.label}</option>
             ))}
           </select>
-          <button onClick={loadNext} disabled={loading} style={btnPrimary}>
-            {step ? "Next Item" : "Start Assessment"}
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+          <button onClick={() => loadNext()} disabled={loading} style={btnPrimary}>
+            {step ? t.next_item : t.start_assessment}
+          </button>
+          <button onClick={() => loadNext("P1")} disabled={loading} style={btnAccent}>
+            {t.try_open}
           </button>
           <button onClick={issueCredential} disabled={loading} style={btnSecondary}>
-            Issue Credential
+            {t.issue_credential}
           </button>
         </div>
+
         {step && (
-          <div style={{ marginTop: 8, fontSize: 12, color: "#475569" }}>
-            Adaptive ability θ: <strong>{step.theta.toFixed(2)}</strong> · Recall items cap at Level 2; open answers unlock Level 3–4.
+          <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>
+            Adaptive θ: <strong>{step.theta.toFixed(2)}</strong> · Recall items cap at Level 2; open explanations unlock Level 3–4.
           </div>
         )}
       </div>
 
-      {error && <div style={{ ...card, borderColor: "#dc2626", color: "#991b1b" }}>Error: {error}</div>}
+      {error && <div style={{ ...card, borderColor: "#dc2626", color: "#991b1b", fontSize: 13 }}>Error: {error}</div>}
 
       {step && (
         <div style={card}>
@@ -229,7 +246,7 @@ export function AssessmentPage({
             <span style={{ fontWeight: 600, fontSize: 13 }}>
               {step.kind === "item"
                 ? `${step.item?.item_id} · ${step.item?.skill_id} (${step.item?.type}, b=${step.item?.difficulty})`
-                : `${step.prompt?.prompt_id} · Open Answer (${step.prompt?.skill_id})`}
+                : `${step.prompt?.prompt_id} · Open Explanation (${step.prompt?.skill_id})`}
             </span>
             <span style={badge}>
               source: {step.kind === "item" ? step.item?.source : step.prompt?.source}
@@ -246,10 +263,19 @@ export function AssessmentPage({
               fontFamily: step.kind === "item" && step.item?.type === "predict_output" ? "ui-monospace, monospace" : "inherit",
               fontSize: 14,
               margin: "0 0 10px 0",
+              overflowX: "auto",
             }}
           >
             {step.kind === "item" ? step.item?.prompt : step.prompt?.prompt_text}
           </pre>
+
+          {step.kind === "open_answer" && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+              <button type="button" onClick={() => loadSample("en")} style={samplePill}>{t.load_sample_en}</button>
+              <button type="button" onClick={() => loadSample("kn")} style={samplePill}>{t.load_sample_kn}</button>
+              <button type="button" onClick={() => loadSample("hi")} style={samplePill}>{t.load_sample_hi}</button>
+            </div>
+          )}
 
           <textarea
             rows={step.kind === "open_answer" ? 4 : 2}
@@ -263,12 +289,12 @@ export function AssessmentPage({
             }
             style={{ width: "100%", boxSizing: "border-box", padding: 8, borderRadius: 6, border: "1px solid #cbd5e1", fontSize: 14 }}
           />
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 8 }}>
             <small style={{ color: "#64748b" }}>
               Signals: blurs={blurCountRef.current}, pastes={pasteCountRef.current} (advisory only)
             </small>
             <button onClick={submitAnswer} disabled={loading || !answer.trim()} style={btnPrimary}>
-              {loading ? "Scoring…" : "Submit Answer"}
+              {loading ? t.scoring : t.submit_answer}
             </button>
           </div>
         </div>
@@ -277,8 +303,13 @@ export function AssessmentPage({
       {result && (
         <div style={{ ...card, borderColor: "#0f766e", background: "#f0fdfa" }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
-            <strong>{LEVEL_LABEL[result.awardedLevel] ?? `Level ${result.awardedLevel}`}</strong>
-            <span style={badge}>scorer: {result.scorerMode}{result.cached ? " (cached)" : ""}</span>
+            <strong style={{ fontSize: 14 }}>
+              {t.levels[String(result.awardedLevel) as "0" | "1" | "2" | "3" | "4"]}
+            </strong>
+            <span style={badge}>
+              scorer: {result.scorerMode === "llm" ? "Live LLM" : result.scorerMode === "fallback" ? "Deterministic" : "Exact"}
+              {result.cached ? " (cached)" : ""}
+            </span>
             {result.maxLevelCap === 2 && <span style={badge}>capped at L2 (recall)</span>}
             {result.idempotentReplay && <span style={badge}>idempotent replay</span>}
           </div>
@@ -300,16 +331,6 @@ export function AssessmentPage({
           )}
         </div>
       )}
-
-      {issued && (
-        <div style={{ ...card, borderColor: "#1d4ed8", background: "#eff6ff", fontSize: 12 }}>
-          <strong>Signed Ed25519 JWS Issued:</strong> <code>{issued.id}</code>{" "}
-          <span style={badge}>{issued.dataOrigin === "demo_synthetic" ? "Demo data" : "Live session"}</span>
-          <div style={{ marginTop: 4, wordBreak: "break-all", color: "#334155" }}>
-            Digest: <code>{issued.evidenceDigest}</code>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
@@ -326,16 +347,36 @@ const btnPrimary: React.CSSProperties = {
   border: "none",
   background: "#0f172a",
   color: "#fff",
-  fontSize: 13,
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: "pointer",
+};
+const btnAccent: React.CSSProperties = {
+  padding: "6px 10px",
+  borderRadius: 6,
+  border: "1px solid #0f766e",
+  background: "#f0fdfa",
+  color: "#0f766e",
+  fontSize: 12,
+  fontWeight: 600,
   cursor: "pointer",
 };
 const btnSecondary: React.CSSProperties = {
-  padding: "6px 12px",
+  padding: "6px 10px",
   borderRadius: 6,
   border: "1px solid #cbd5e1",
   background: "#fff",
   color: "#0f172a",
-  fontSize: 13,
+  fontSize: 12,
+  cursor: "pointer",
+};
+const samplePill: React.CSSProperties = {
+  padding: "3px 8px",
+  borderRadius: 999,
+  border: "1px solid #cbd5e1",
+  background: "#f8fafc",
+  color: "#334155",
+  fontSize: 11,
   cursor: "pointer",
 };
 const badge: React.CSSProperties = {

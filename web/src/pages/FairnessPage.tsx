@@ -1,0 +1,183 @@
+import { useEffect, useState } from "react";
+import translations from "../i18n/translations.json";
+import type { Lang } from "../components/Navbar";
+
+type FairnessReport = {
+  runId: string;
+  disclaimer: string;
+  nProbes: number;
+  scorerMode: string;
+  maxDelta: number;
+  passed: boolean;
+  sets: {
+    probeSet: string;
+    promptId: string;
+    delta: number;
+    rows: { label: string; score: number; scorerMode?: string }[];
+  }[];
+};
+
+type Coverage = {
+  learnersByLanguage: Record<string, number>;
+  resourcesByLanguage: Record<string, number>;
+  kitSkillsWithItems: number;
+  kitSkillsWithoutItems: number;
+  totalSkillsWithItemsIncludingAuthored: number;
+  totalSkills: number;
+};
+
+export function FairnessPage({ lang }: { lang: Lang }) {
+  const t = translations[lang];
+  const [report, setReport] = useState<FairnessReport | null>(null);
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/fairness/latest")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.latest) setReport(d.latest);
+        if (d.coverage) setCoverage(d.coverage);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function runAudit() {
+    setRunning(true);
+    try {
+      const res = await fetch("/api/fairness/run", { method: "POST" });
+      const data = await res.json();
+      setReport(data);
+      if (data.coverage) setCoverage(data.coverage);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <section style={{ display: "grid", gap: 12 }}>
+      <div style={card}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <div>
+            <strong style={{ fontSize: 14 }}>Blind Probe Fairness Audit</strong>
+            <div style={{ fontSize: 11, color: "#64748b" }}>
+              Identical answers across Asha / Kunal / Imran / Neha (`probe_pairs.csv`)
+            </div>
+          </div>
+          <button onClick={runAudit} disabled={running} style={btnPrimary}>
+            {running ? "Running…" : t.run_audit}
+          </button>
+        </div>
+
+        {report && (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
+              <span
+                style={{
+                  padding: "2px 8px",
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  background: report.passed ? "#dcfce7" : "#fee2e2",
+                  color: report.passed ? "#166534" : "#991b1b",
+                }}
+              >
+                {report.passed ? "PASSED" : "CHECK"}
+              </span>
+              <span style={{ fontSize: 12 }}>
+                n = <strong>{report.nProbes}</strong> · maxDelta = <strong>{report.maxDelta}</strong> · mode = <code>{report.scorerMode}</code>
+              </span>
+            </div>
+
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                    <th style={th}>Set</th>
+                    <th style={th}>Prompt</th>
+                    <th style={th}>Scores (Asha / Kunal / Imran / Neha)</th>
+                    <th style={th}>Delta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.sets.map((s) => (
+                    <tr key={s.probeSet}>
+                      <td style={td}><strong>{s.probeSet}</strong></td>
+                      <td style={td}>{s.promptId}</td>
+                      <td style={td}>{s.rows.map((r) => `${r.label.split(" ")[0]}: ${r.score}`).join(" · ")}</td>
+                      <td style={td}><strong>{s.delta}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ marginTop: 8, fontSize: 11, color: "#475569", background: "#f8fafc", padding: 8, borderRadius: 6 }}>
+              {report.disclaimer}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {coverage && (
+        <div style={card}>
+          <strong style={{ fontSize: 13 }}>Dataset Language & Item Coverage (Kit Transparency)</strong>
+          <div style={{ overflowX: "auto", marginTop: 8 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: "#f8fafc", textAlign: "left" }}>
+                  <th style={th}>Language</th>
+                  <th style={th}>Learners</th>
+                  <th style={th}>Free Resources</th>
+                </tr>
+              </thead>
+              <tbody>
+                {["Kannada", "Hindi", "English", "Telugu", "Marathi"].map((language) => (
+                  <tr key={language}>
+                    <td style={td}>{language}</td>
+                    <td style={td}>{coverage.learnersByLanguage[language] ?? 0}</td>
+                    <td style={td}>
+                      <strong>{coverage.resourcesByLanguage[language] ?? 0}</strong>
+                      {(coverage.resourcesByLanguage[language] ?? 0) === 0 && (
+                        <span style={{ color: "#92400e" }}> (gap)</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>
+            Item coverage: {coverage.kitSkillsWithItems}/{coverage.totalSkills} skills in kit ({coverage.kitSkillsWithoutItems} uncovered);{" "}
+            {coverage.totalSkillsWithItemsIncludingAuthored}/{coverage.totalSkills} including authored gap items.
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const card: React.CSSProperties = {
+  border: "1px solid #e2e8f0",
+  borderRadius: 8,
+  padding: 12,
+  background: "#fff",
+};
+const btnPrimary: React.CSSProperties = {
+  padding: "6px 12px",
+  borderRadius: 6,
+  border: "none",
+  background: "#0f172a",
+  color: "#fff",
+  fontSize: 12,
+  cursor: "pointer",
+};
+const th: React.CSSProperties = {
+  padding: "6px 8px",
+  borderBottom: "1px solid #e2e8f0",
+  fontWeight: 600,
+};
+const td: React.CSSProperties = {
+  padding: "6px 8px",
+  borderBottom: "1px solid #f1f5f9",
+};

@@ -1,0 +1,89 @@
+{
+  "en": {
+    "tagline": "Proof of what you can do, not where you studied.",
+    "tabs": {
+      "assess": "Assess",
+      "roadmap": "Roadmap",
+      "verify": "Verify",
+      "recruiter": "Recruiter",
+      "fairness": "Fairness"
+    },
+    "start_assessment": "Start Assessment",
+    "next_item": "Next Item",
+    "submit_answer": "Submit Answer",
+    "scoring": "Scoring…",
+    "issue_credential": "Issue Credential",
+    "try_open": "Try Open Explanation (EN / ಕನ್ನಡ / हिन्दी)",
+    "load_sample_en": "Load Sample Answer (EN)",
+    "load_sample_kn": "Load Sample Answer (ಕನ್ನಡ)",
+    "load_sample_hi": "Load Sample Answer (हिन्दी)",
+    "simulate_tamper": "Simulate Tamper",
+    "restore_valid": "Restore Valid Signature",
+    "run_audit": "Run Live Probe Audit (n=20)",
+    "levels": {
+      "0": "0 · None: No evidence yet",
+      "1": "1 · Beginner: Follows guided examples",
+      "2": "2 · Working: Completes standard tasks",
+      "3": "3 · Strong: Explains choices & fixes mistakes",
+      "4": "4 · Advanced: Designs & teaches others"
+    }
+  },
+  "kn": {
+    "tagline": "ನೀವು ಎಲ್ಲಿ ಓದಿದ್ದೀರಿ ಎಂಬುದಲ್ಲ, ನಿಮಗೆ ಏನು ಮಾಡಲು ಸಾಧ್ಯ ಎಂಬುದರ ಪುರಾವೆ.",
+    "tabs": {
+      "assess": "ಮೌಲ್ಯಮಾಪನ",
+      "roadmap": "ಮಾರ್ಗಸೂಚಿ",
+      "verify": "ಪರಿಶೀಲಿಸಿ",
+      "recruiter": "ನೇಮಕಾತಿ",
+      "fairness": "ನ್ಯಾಯಸಮ್ಮತೆ"
+    },
+    "start_assessment": "ಮೌಲ್ಯಮಾಪನ ಪ್ರಾರಂಭಿಸಿ",
+    "next_item": "ಮುಂದಿನ ಪ್ರಶ್ನೆ",
+    "submit_answer": "ಉತ್ತರ ಸಲ್ಲಿಸಿ",
+    "scoring": "ಮೌಲ್ಯಮಾಪನ ನಡೆಯುತ್ತಿದೆ…",
+    "issue_credential": "ಪ್ರಮಾಣಪತ್ರ ನೀಡಿ",
+    "try_open": "ಮುಕ್ತ ವಿವರಣೆ ಪ್ರಯತ್ನಿಸಿ (EN / ಕನ್ನಡ / हिन्दी)",
+    "load_sample_en": "ಮಾದರಿ ಉತ್ತರ ಲೋಡ್ (EN)",
+    "load_sample_kn": "ಮಾದರಿ ಉತ್ತರ ಲೋಡ್ (ಕನ್ನಡ)",
+    "load_sample_hi": "ಮಾದರಿ ಉತ್ತರ ಲೋಡ್ (हिन्दी)",
+    "simulate_tamper": "ತಿದ್ದುಪಡಿ ಪರೀಕ್ಷಿಸಿ",
+    "restore_valid": "ಮೂಲ ಸಹಿ ಮರುಸ್ಥಾಪಿಸಿ",
+    "run_audit": "ಲೈವ್ ನ್ಯಾಯಸಮ್ಮತ ಪರೀಕ್ಷೆ (n=20)",
+    "levels": {
+      "0": "0 · ಇಲ್ಲ: ಇನ್ನೂ ಯಾವುದೇ ಪುರಾವೆ ಇಲ್ಲ",
+      "1": "1 · ಆರಂಭಿಕ: ಮಾರ್ಗದರ್ಶನದೊಂದಿಗೆ ಮಾಡಬಹುದು",
+      "2": "2 · ಕಾರ್ಯನಿರತ: ಸಾಮಾನ್ಯ ಕೆಲಸವನ್ನು ಸ್ವತಃ ಮಾಡಬಹುದು",
+      "3": "3 · ಬಲವಾದ: ಕಾರಣಗಳನ್ನು ವಿವರಿಸಿ ತಪ್ಪು ಸರಿಪಡಿಸಬಹುದು",
+      "4": "4 · ಉನ್ನತ: ವಿನ್ಯಾಸ ಮಾಡಿ ಇತರರಿಗೆ ಕಲಿಸಬಹುದು"
+    }
+  },
+  "hi": {
+    "tagline": "आप कहाँ पढ़े इसका नहीं, आप क्या कर सकते हैं इसका प्रमाण।",
+    "tabs": {
+      "assess": "मूल्यांकन",
+      "roadmap": "रोडमैप",
+      "verify": "सत्यापित करें",
+      "recruiter": "रिक्रूटर",
+      "fairness": "निष्पक्षता"
+    },
+    "start_assessment": "मूल्यांकन शुरू करें",
+    "next_item": "अगला प्रश्न",
+    "submit_answer": "उत्तर जमा करें",
+    "scoring": "मूल्यांकन हो रहा है…",
+    "issue_credential": "प्रमाणपत्र जारी करें",
+    "try_open": "ओपन व्याख्या आज़माएँ (EN / ಕನ್ನಡ / हिन्दी)",
+    "load_sample_en": "नमूना उत्तर लोड (EN)",
+    "load_sample_kn": "नमूना उत्तर लोड (ಕನ್ನಡ)",
+    "load_sample_hi": "नमूना उत्तर लोड (हिन्दी)",
+    "simulate_tamper": "छेड़छाड़ परीक्षण करें",
+    "restore_valid": "मूल हस्ताक्षर वापस लाएँ",
+    "run_audit": "लाइव निष्पक्षता ऑडिट (n=20)",
+    "levels": {
+      "0": "0 · कोई नहीं: अभी कोई प्रमाण नहीं",
+      "1": "1 · शुरुआती: मार्गदर्शन से कर सकते हैं",
+      "2": "2 · कार्यशील: सामान्य कार्य स्वयं कर सकते हैं",
+      "3": "3 · मजबूत: तर्क समझाकर गलतियाँ सुधार सकते हैं",
+      "4": "4 · उन्नत: डिज़ाइन कर सकते हैं और दूसरों को सिखा सकते हैं"
+    }
+  }
+}
