@@ -9,6 +9,7 @@ type VerifiedSkill = {
   level: number;
   evidence_type: string;
   data_origin?: string;
+  evidence_quotes?: string[];
 };
 
 type VerifyPayload = {
@@ -101,6 +102,7 @@ export function VerifyPage({
     if (!id.trim()) return;
     setLoading(true);
     setError(null);
+    setRecord(null);
     setTampered(false);
     setTamperCheck(null);
     try {
@@ -272,6 +274,8 @@ export function VerifyPage({
                   <br />
                   Evidence Digest (SHA-256): <code>{payload.evidence_digest}</code>
                   <br />
+                  Issued: {new Date(payload.issued_at).toLocaleString()}
+                  <br />
                   Zero PII included: no name, gender, college tier, or marks.
                 </div>
               </div>
@@ -302,11 +306,44 @@ export function VerifyPage({
                     <strong>{t.levels[String(s.level) as "0" | "1" | "2" | "3" | "4"]}</strong>{" "}
                     <span style={badge}>{s.evidence_type}</span>
                   </span>
+                  {s.evidence_quotes && s.evidence_quotes.length > 0 && (
+                    <div style={{ flexBasis: "100%", color: "#475569", fontSize: 12 }}>
+                      {s.evidence_quotes.map((quote, index) => (
+                        <blockquote
+                          key={`${s.skill_id}-${index}`}
+                          style={{
+                            margin: "4px 0 0",
+                            paddingLeft: 8,
+                            borderLeft: "2px solid #cbd5e1",
+                          }}
+                        >
+                          “{quote}”
+                        </blockquote>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
 
             <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <a
+                href={verifyUrl}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  color: "#0f172a",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Open public verification page
+              </a>
               <button
                 onClick={toggleTamper}
                 disabled={loading}
