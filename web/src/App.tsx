@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navbar, type Lang, type Tab } from "./components/Navbar";
+import { Navbar, type Lang, type LearnerSection, type Tab } from "./components/Navbar";
 import { AssessmentPage } from "./pages/AssessmentPage";
 import { RoadmapPage } from "./pages/RoadmapPage";
 import { VerifyPage } from "./pages/VerifyPage";
@@ -7,7 +7,8 @@ import { RecruiterPage } from "./pages/RecruiterPage";
 import { FairnessPage } from "./pages/FairnessPage";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("assess");
+  const [tab, setTab] = useState<Tab>("learner");
+  const [learnerSection, setLearnerSection] = useState<LearnerSection>("assess");
   const [lang, setLang] = useState<Lang>(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem("sp_lang") : null;
     return saved === "kn" || saved === "hi" ? saved : "en";
@@ -50,12 +51,14 @@ export default function App() {
       <Navbar
         activeTab={tab}
         onTabChange={setTab}
+        learnerSection={learnerSection}
+        onLearnerSectionChange={setLearnerSection}
         lang={lang}
         onLangChange={setLang}
         engineLabel={engineLabel}
       />
 
-      {tab === "assess" && (
+      {tab === "learner" && learnerSection === "assess" && (
         <AssessmentPage
           learnerId={learnerId}
           setLearnerId={setLearnerId}
@@ -70,7 +73,7 @@ export default function App() {
         />
       )}
 
-      {tab === "roadmap" && (
+      {tab === "learner" && learnerSection === "roadmap" && (
         <RoadmapPage learnerId={learnerId} roleId={roleId} lang={lang} />
       )}
 
