@@ -419,18 +419,23 @@ export function AssessmentPage({
 
       <div style={card}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          <label style={{ fontSize: 12 }}>
+          <label htmlFor="learner-id-input" style={{ fontSize: 12, fontWeight: 600 }}>
             Learner:{" "}
             <input
+              id="learner-id-input"
+              name="learnerId"
               value={learnerId}
               onChange={(e) => setLearnerId(e.target.value.trim() || "L001")}
-              style={{ width: 64, padding: "4px 6px", border: "1px solid #cbd5e1", borderRadius: 4 }}
+              style={{ width: 68, padding: "5px 7px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 13 }}
             />
           </label>
           <select
+            id="target-role-select"
+            name="roleId"
+            aria-label="Target role"
             value={roleId}
             onChange={(e) => setRoleId(e.target.value)}
-            style={{ flex: 1, minWidth: 160, padding: "5px 6px", border: "1px solid #cbd5e1", borderRadius: 4, fontSize: 12 }}
+            style={{ width: "100%", boxSizing: "border-box", padding: "7px 8px", border: "1px solid #cbd5e1", borderRadius: 6, fontSize: 13, background: "#fff" }}
           >
             {ROLES.map((r) => (
               <option key={r.id} value={r.id}>{r.label}</option>
@@ -522,6 +527,9 @@ export function AssessmentPage({
           )}
 
           <textarea
+            id="assessment-answer-input"
+            name="answerText"
+            aria-label="Assessment answer"
             rows={step.kind === "open_answer" ? 4 : 2}
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
@@ -545,9 +553,9 @@ export function AssessmentPage({
       )}
 
       {result && (
-        <div style={{ ...card, borderColor: "#0f766e", background: "#f0fdfa" }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
-            <strong style={{ fontSize: 14 }}>
+        <div style={{ ...card, borderColor: "#0f766e", borderLeft: "4px solid #0f766e", background: "#f0fdfa" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
+            <strong style={{ fontSize: 15, color: "#0f172a", background: "#ccfbf1", padding: "3px 10px", borderRadius: 6 }}>
               {t.levels[String(result.awardedLevel) as "0" | "1" | "2" | "3" | "4"]}
             </strong>
             <span style={badge}>
@@ -557,11 +565,11 @@ export function AssessmentPage({
             {result.maxLevelCap === 2 && <span style={badge}>capped at L2 (recall)</span>}
             {result.idempotentReplay && <span style={badge}>idempotent replay</span>}
           </div>
-          <p style={{ margin: "4px 0", fontSize: 13 }}>{result.reasoning}</p>
+          <p style={{ margin: "4px 0", fontSize: 13.5, color: "#1e293b", lineHeight: 1.45 }}>{result.reasoning}</p>
           {result.evidenceQuotes?.length > 0 && (
-            <div style={{ fontSize: 12, color: "#0f172a", marginTop: 6 }}>
+            <div style={{ fontSize: 13, color: "#0f172a", marginTop: 10, paddingLeft: 10, borderLeft: "3px solid #14b8a6" }}>
               <strong>Evidence quotes:</strong>
-              <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
+              <ul style={{ margin: "4px 0 0 18px", padding: 0, fontWeight: 500, lineHeight: 1.5 }}>
                 {result.evidenceQuotes.map((q, i) => (
                   <li key={i}>“{q}”</li>
                 ))}

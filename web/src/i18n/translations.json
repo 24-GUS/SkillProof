@@ -2,22 +2,26 @@
   "en": {
     "tagline": "Proof of what you can do, not where you studied.",
     "tabs": {
-      "assess": "Assess",
-      "roadmap": "Roadmap",
+      "learner": "Learner",
       "verify": "Verify",
       "recruiter": "Recruiter",
       "fairness": "Fairness"
+    },
+    "learnerSections": {
+      "assess": "Assessment",
+      "roadmap": "Roadmap"
     },
     "start_assessment": "Start Assessment",
     "next_item": "Next Item",
     "submit_answer": "Submit Answer",
     "scoring": "Scoring…",
     "issue_credential": "Issue Credential",
+    "verify_credential": "Verify Credential",
     "try_open": "Try Open Explanation (EN / ಕನ್ನಡ / हिन्दी)",
     "load_sample_en": "Load Sample Answer (EN)",
     "load_sample_kn": "Load Sample Answer (ಕನ್ನಡ)",
     "load_sample_hi": "Load Sample Answer (हिन्दी)",
-    "simulate_tamper": "Simulate Tamper",
+    "simulate_tamper": "Simulate Tamper Test",
     "restore_valid": "Restore Valid Signature",
     "run_audit": "Run Live Probe Audit (n=20)",
     "levels": {
@@ -31,17 +35,21 @@
   "kn": {
     "tagline": "ನೀವು ಎಲ್ಲಿ ಓದಿದ್ದೀರಿ ಎಂಬುದಲ್ಲ, ನಿಮಗೆ ಏನು ಮಾಡಲು ಸಾಧ್ಯ ಎಂಬುದರ ಪುರಾವೆ.",
     "tabs": {
-      "assess": "ಮೌಲ್ಯಮಾಪನ",
-      "roadmap": "ಮಾರ್ಗಸೂಚಿ",
+      "learner": "ಕಲಿಯುವವರು",
       "verify": "ಪರಿಶೀಲಿಸಿ",
       "recruiter": "ನೇಮಕಾತಿ",
       "fairness": "ನ್ಯಾಯಸಮ್ಮತೆ"
+    },
+    "learnerSections": {
+      "assess": "ಮೌಲ್ಯಮಾಪನ",
+      "roadmap": "ಮಾರ್ಗಸೂಚಿ"
     },
     "start_assessment": "ಮೌಲ್ಯಮಾಪನ ಪ್ರಾರಂಭಿಸಿ",
     "next_item": "ಮುಂದಿನ ಪ್ರಶ್ನೆ",
     "submit_answer": "ಉತ್ತರ ಸಲ್ಲಿಸಿ",
     "scoring": "ಮೌಲ್ಯಮಾಪನ ನಡೆಯುತ್ತಿದೆ…",
     "issue_credential": "ಪ್ರಮಾಣಪತ್ರ ನೀಡಿ",
+    "verify_credential": "ಪ್ರಮಾಣಪತ್ರ ಪರಿಶೀಲಿಸಿ",
     "try_open": "ಮುಕ್ತ ವಿವರಣೆ ಪ್ರಯತ್ನಿಸಿ (EN / ಕನ್ನಡ / हिन्दी)",
     "load_sample_en": "ಮಾದರಿ ಉತ್ತರ ಲೋಡ್ (EN)",
     "load_sample_kn": "ಮಾದರಿ ಉತ್ತರ ಲೋಡ್ (ಕನ್ನಡ)",
@@ -60,17 +68,21 @@
   "hi": {
     "tagline": "आप कहाँ पढ़े इसका नहीं, आप क्या कर सकते हैं इसका प्रमाण।",
     "tabs": {
-      "assess": "मूल्यांकन",
-      "roadmap": "रोडमैप",
+      "learner": "सीखने वाला",
       "verify": "सत्यापित करें",
       "recruiter": "रिक्रूटर",
       "fairness": "निष्पक्षता"
+    },
+    "learnerSections": {
+      "assess": "मूल्यांकन",
+      "roadmap": "रोडमैप"
     },
     "start_assessment": "मूल्यांकन शुरू करें",
     "next_item": "अगला प्रश्न",
     "submit_answer": "उत्तर जमा करें",
     "scoring": "मूल्यांकन हो रहा है…",
     "issue_credential": "प्रमाणपत्र जारी करें",
+    "verify_credential": "प्रमाणपत्र सत्यापित करें",
     "try_open": "ओपन व्याख्या आज़माएँ (EN / ಕನ್ನಡ / हिन्दी)",
     "load_sample_en": "नमूना उत्तर लोड (EN)",
     "load_sample_kn": "नमूना उत्तर लोड (ಕನ್ನಡ)",

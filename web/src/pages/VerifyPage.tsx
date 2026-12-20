@@ -9,6 +9,7 @@ type VerifiedSkill = {
   level: number;
   evidence_type: string;
   data_origin?: string;
+  evidence_quotes?: string[];
 };
 
 type VerifyPayload = {
@@ -101,6 +102,7 @@ export function VerifyPage({
     if (!id.trim()) return;
     setLoading(true);
     setError(null);
+    setRecord(null);
     setTampered(false);
     setTamperCheck(null);
     try {
@@ -205,6 +207,9 @@ export function VerifyPage({
       <div style={card}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input
+            id="verify-credential-id"
+            name="credentialId"
+            aria-label="Credential ID"
             value={inputId}
             onChange={(e) => setInputId(e.target.value)}
             placeholder="Paste credential ID (e.g. sp_...)"
@@ -240,20 +245,50 @@ export function VerifyPage({
             style={{
               ...card,
               borderColor: isCurrentlyValid ? "#16a34a" : "#dc2626",
+              borderLeft: isCurrentlyValid ? "5px solid #16a34a" : "5px solid #dc2626",
               background: isCurrentlyValid ? "#f0fdf4" : "#fef2f2",
               color: isCurrentlyValid ? "#166534" : "#991b1b",
-              fontWeight: 600,
+              fontWeight: 700,
               fontSize: 14,
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
             }}
           >
-            {isCurrentlyValid
-              ? "✓ Ed25519 Signature Valid — Tamper-Free Credential"
-              : "✕ Signature Invalid — Payload Tampered"}
-            {tampered && tamperCheck?.reason && (
-              <div style={{ fontSize: 11, fontWeight: 400, marginTop: 4 }}>
-                Server check (<code>POST /api/credentials/verify-raw</code>): <code>{tamperCheck.reason}</code>
-              </div>
-            )}
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              style={{ flexShrink: 0, marginTop: 1 }}
+            >
+              {isCurrentlyValid ? (
+                <>
+                  <path d="M20 6 9 17l-5-5" />
+                </>
+              ) : (
+                <>
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="m15 9-6 6" />
+                  <path d="m9 9 6 6" />
+                </>
+              )}
+            </svg>
+            <div>
+              {isCurrentlyValid
+                ? "Ed25519 Signature Valid — Tamper-Free Credential"
+                : "Signature Invalid — Payload Tampered"}
+              {tampered && tamperCheck?.reason && (
+                <div style={{ fontSize: 11, fontWeight: 500, marginTop: 4 }}>
+                  Server check (<code>POST /api/credentials/verify-raw</code>): <code>{tamperCheck.reason}</code>
+                </div>
+              )}
+            </div>
           </div>
 
           <div style={card}>
@@ -271,6 +306,8 @@ export function VerifyPage({
                   Credential ID: <code>{payload.cred_id}</code>
                   <br />
                   Evidence Digest (SHA-256): <code>{payload.evidence_digest}</code>
+                  <br />
+                  Issued: {new Date(payload.issued_at).toLocaleString()}
                   <br />
                   Zero PII included: no name, gender, college tier, or marks.
                 </div>
@@ -302,11 +339,44 @@ export function VerifyPage({
                     <strong>{t.levels[String(s.level) as "0" | "1" | "2" | "3" | "4"]}</strong>{" "}
                     <span style={badge}>{s.evidence_type}</span>
                   </span>
+                  {s.evidence_quotes && s.evidence_quotes.length > 0 && (
+                    <div style={{ flexBasis: "100%", color: "#475569", fontSize: 12 }}>
+                      {s.evidence_quotes.map((quote, index) => (
+                        <blockquote
+                          key={`${s.skill_id}-${index}`}
+                          style={{
+                            margin: "4px 0 0",
+                            paddingLeft: 8,
+                            borderLeft: "2px solid #cbd5e1",
+                          }}
+                        >
+                          “{quote}”
+                        </blockquote>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
 
             <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <a
+                href={verifyUrl}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  color: "#0f172a",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Open public verification page
+              </a>
               <button
                 onClick={toggleTamper}
                 disabled={loading}
@@ -363,6 +433,9 @@ export function VerifyPage({
         {showExternal && (
           <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
             <textarea
+              id="external-jws-input"
+              name="externalJws"
+              aria-label="External JWS token"
               rows={3}
               value={externalJws}
               onChange={(e) => setExternalJws(e.target.value)}

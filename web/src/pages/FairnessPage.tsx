@@ -71,17 +71,32 @@ export function FairnessPage({ lang }: { lang: Lang }) {
 
   return (
     <section style={{ display: "grid", gap: 12 }}>
-      <div style={card}>
+      <div style={{ ...card, borderLeft: report?.passed ? "4px solid #16a34a" : "4px solid #cbd5e1" }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <strong style={{ fontSize: 14 }}>Blind Probe Fairness Audit</strong>
-            <div style={{ fontSize: 11, color: "#64748b" }}>
-              Identical answers across Asha / Kunal / Imran / Neha (`probe_pairs.csv`)
-            </div>
+            {report && (
+              <span
+                style={{
+                  padding: "3px 10px",
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  background: report.passed ? "#dcfce7" : "#fee2e2",
+                  color: report.passed ? "#166534" : "#991b1b",
+                  border: report.passed ? "1px solid #86efac" : "1px solid #fca5a5",
+                }}
+              >
+                {report.passed ? "PASSED" : "CHECK"} · maxDelta = {report.maxDelta}
+              </span>
+            )}
           </div>
           <button onClick={runAudit} disabled={running} style={btnPrimary}>
             {running ? "Running…" : t.run_audit}
           </button>
+        </div>
+        <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>
+          Identical answers across Asha / Kunal / Imran / Neha (`probe_pairs.csv`)
         </div>
 
         {report && (

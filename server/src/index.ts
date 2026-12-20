@@ -365,20 +365,30 @@ async function handleIssueCredential(req: express.Request, res: express.Response
   const resolvedRole = roleId || l.target_role || "J01";
 
   const evRes = await pool.query(
-    `SELECT DISTINCT ON (se.skill_id) se.skill_id, s.name, se.level, se.evidence_type, se.data_origin
+    `SELECT DISTINCT ON (se.skill_id) se.skill_id, s.name, se.level, se.evidence_type, se.data_origin, se.explanation
      FROM skill_evidence se JOIN skills s ON s.skill_id = se.skill_id
      WHERE se.learner_id = $1
      ORDER BY se.skill_id, se.created_at DESC, se.id DESC`,
     [learnerId]
   );
 
-  const verifiedSkills = evRes.rows.map((r) => ({
-    skill_id: r.skill_id,
-    name: r.name,
-    level: Number(r.level),
-    evidence_type: r.evidence_type,
-    data_origin: r.data_origin,
-  }));
+  const verifiedSkills = evRes.rows.map((r) => {
+    const explanation = r.explanation as { evidenceQuotes?: unknown } | null;
+    const evidenceQuotes = Array.isArray(explanation?.evidenceQuotes)
+      ? explanation.evidenceQuotes
+          .filter((quote): quote is string => typeof quote === "string" && quote.trim().length > 0)
+          .slice(0, 2)
+          .map((quote) => quote.slice(0, 140))
+      : [];
+    return {
+      skill_id: r.skill_id,
+      name: r.name,
+      level: Number(r.level),
+      evidence_type: r.evidence_type,
+      data_origin: r.data_origin,
+      evidence_quotes: evidenceQuotes,
+    };
+  });
   const evidenceDigest = sha256Hex(verifiedSkills);
   const id = `sp_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const issuedAt = new Date().toISOString();
